@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+from functools import partial
 
 from aiogram import Router
 from aiogram.filters import CommandStart
@@ -15,6 +16,7 @@ from handlers.buy import (
     reset_product_cards,
     remember_welcome_message,
 )
+from services.product_card_sender import send_product_view
 from services.product_service import ProductService, Product
 from services.safe_sender import SafeSender
 from services.user_service import UserService
@@ -33,12 +35,13 @@ async def _send_product_card(
     keyboard = InlineKeyboardBuilder()
     keyboard.button(text="Купити", callback_data=f"buy:{product.id}")
 
-    return await safe_sender.answer_photo(
-        message,
+    return await send_product_view(
+        partial(safe_sender.answer_photo, message),
+        partial(safe_sender.answer, message),
+        product_id=product.id,
         photo=product.photo_url,
         caption=build_product_caption(product),
         reply_markup=keyboard.as_markup(),
-        parse_mode="HTML",
     )
 
 
