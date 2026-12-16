@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Dict, List
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, FSInputFile
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from services.product_card_sender import send_product_view
 from services.product_service import Product, ProductService
 from services.safe_sender import SafeSender
 
@@ -195,13 +197,14 @@ async def buy_product_callback(
     kb.button(text="❌ Скасувати", callback_data="cancel_order")
     kb.adjust(1)
 
-    new_msg = await safe_sender.send_photo(
-        chat_id=chat_id,
+    user_id = callback_query.from_user.id if callback_query.from_user else None
+    new_msg = await send_product_view(
+        partial(safe_sender.send_photo, chat_id=chat_id, user_id=user_id),
+        partial(safe_sender.send_message, chat_id=chat_id, user_id=user_id),
+        product_id=product.id,
         photo=photo,
         caption=caption,
         reply_markup=kb.as_markup(),
-        parse_mode="HTML",
-        user_id=callback_query.from_user.id if callback_query.from_user else None,
     )
 
     if new_msg:
@@ -231,14 +234,15 @@ async def cancel_order_callback(
     except Exception:
         pass
 
+    user_id = callback_query.from_user.id if callback_query.from_user else None
     for product in await product_service.get_products():
-        sent = await safe_sender.send_photo(
-            chat_id=chat_id,
+        sent = await send_product_view(
+            partial(safe_sender.send_photo, chat_id=chat_id, user_id=user_id),
+            partial(safe_sender.send_message, chat_id=chat_id, user_id=user_id),
+            product_id=product.id,
             photo=product.photo_url,
             caption=build_product_caption(product),
-            parse_mode="HTML",
             reply_markup=_build_buy_keyboard(product),
-            user_id=callback_query.from_user.id if callback_query.from_user else None,
         )
         if sent:
             remember_product_card(chat_id, product, sent.message_id)

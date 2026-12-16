@@ -17,6 +17,7 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
     FSInputFile,
     InputMediaPhoto,
+    LinkPreviewOptions,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
@@ -149,7 +150,16 @@ async def update_step(
     image_path = IMAGES_DIR / image_name
 
     try:
-        if image_path.exists():
+        if data.get("text_only"):
+            await bot.edit_message_text(
+                chat_id=chat_id,
+                message_id=message_id,
+                text=text,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
+            )
+        elif image_path.exists():
             media = InputMediaPhoto(
                 media=FSInputFile(image_path),
                 caption=text,
@@ -221,6 +231,7 @@ async def confirm_order_callback(
     await state.clear()
     await state.update_data(
         message_id=callback.message.message_id,
+        text_only=not bool(callback.message.photo),
         product_id=product.id,
         product_name=product.name,
         product_price=product.price,
@@ -599,6 +610,18 @@ async def back_to_product_card(
     kb.button(text="🛒 Оформити замовлення", callback_data="confirm_order")
     kb.button(text="❌ Скасувати", callback_data="cancel_order")
     kb.adjust(1)
+
+    if data.get("text_only"):
+        await callback.message.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=message_id,
+            text=caption,
+            parse_mode="HTML",
+            reply_markup=kb.as_markup(),
+            link_preview_options=LinkPreviewOptions(is_disabled=True),
+        )
+        await callback.answer()
+        return
 
     banner_path = IMAGES_DIR / "step_order_confirm.jpg"
 
