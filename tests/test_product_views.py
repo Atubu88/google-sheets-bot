@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import SendPhoto
-from aiogram.types import CallbackQuery
+from aiogram.types import BufferedInputFile, CallbackQuery
 
 from handlers import buy, order, start
 from services.product_service import Product
@@ -64,6 +64,21 @@ class ProductViewsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sender.answer_photo.await_count, 2)
         fallback = self.sender.answer.await_args.kwargs
         self.assertEqual(fallback["reply_markup"].inline_keyboard[0][0].callback_data, "buy:bad")
+
+    async def test_start_retries_imgbb_photo_and_keeps_both_products(self):
+        self.bad.photo_url = "https://i.ibb.co/example/photo.jpg"
+        uploaded = BufferedInputFile(b"image", filename="product.jpg")
+        self.sender.answer_photo.side_effect = [self.photo_error(), SimpleNamespace(message_id=2), SimpleNamespace(message_id=3)]
+        with patch.object(start.asyncio, "sleep", new=AsyncMock()), patch(
+            "services.product_card_sender._download_imgbb_photo", new=AsyncMock(return_value=uploaded),
+        ):
+            await start.start_handler(self.message, self.products, None, self.sender)
+        self.assert_catalog()
+        self.assertEqual(self.sender.answer_photo.await_count, 3)
+        retry = self.sender.answer_photo.await_args_list[1].kwargs
+        self.assertIs(retry["photo"], uploaded)
+        self.assertEqual(retry["reply_markup"].inline_keyboard[0][0].callback_data, "buy:bad")
+        self.assertEqual(self.sender.answer.await_count, 1)  # Only the welcome message.
 
     async def test_cancel_keeps_both_products(self):
         await buy.cancel_order_callback(self.callback, self.products, self.sender)
